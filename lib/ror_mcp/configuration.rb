@@ -54,7 +54,8 @@ module RorMcp
     end
 
     def request_state_key
-      key = @request_state_key || Rails.application&.key_generator&.generate_key("ror_mcp request state", 32)
+      key = @request_state_key
+      key ||= Rails.application&.key_generator&.generate_key("ror_mcp request state", 32) if defined?(Rails)
       return key if key.is_a?(String) && key.bytesize == 32
 
       raise ConfigurationError, "confirm: tools need request_state_key (32 bytes) or a Rails app with secret_key_base"

@@ -120,6 +120,18 @@ RSpec.describe "confirm: tools" do
     expect(runs).to be_empty
   end
 
+  # The SDK keeps nothing between rounds, so an accepted state is not single-use: a client that
+  # resends the accepted retry (e.g. after a timeout) runs the tool again. confirm: tools must be
+  # safe to repeat. This pins that behaviour so a change to it is noticed.
+  it "runs again when the accepted retry is resent: confirmation is not idempotence" do
+    state = ask["requestState"]
+    accept = { confirm: { action: "accept", content: {} } }
+
+    2.times { call_tool("refund", { order_id: 7 }, state: state, responses: accept) }
+
+    expect(runs).to eq([[:ops, 7, nil], [:ops, 7, nil]])
+  end
+
   it "refuses a state issued for other arguments" do
     state = ask["requestState"]
 

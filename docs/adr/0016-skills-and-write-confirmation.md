@@ -195,10 +195,16 @@ Skills:
 
 Confirmation:
 
-- **Replays and forged answers.** A replayed or edited `request_state`, a state issued for other
-  arguments or another tool, or an expired one is refused by `RequestStateSecurity` with an error
-  result, and the tool does not run. Rotating `secret_key_base` invalidates confirmations that are
-  still pending, which is acceptable.
+- **Forged answers.** An edited `request_state`, a state issued for other arguments, another tool
+  or another server, or an expired one is refused by `RequestStateSecurity` with an error, and the
+  tool does not run. Rotating `secret_key_base` invalidates confirmations that are still pending,
+  which is acceptable.
+- **Replays are not refused.** The seal has no one-time nonce, and the SDK keeps nothing between
+  rounds. So within the 10-minute TTL, resending an accepted retry (a client retrying after a
+  timeout does exactly this) runs the tool again. One "yes" can cause two writes. Making the state
+  single-use would need server-side storage shared by all workers, which the stateless design
+  avoids. So `confirm:` tools must be safe to repeat, the README says so, and a spec pins this
+  behaviour.
 - **No side effects before the answer.** The confirmation check runs before the tool's block. Code
   in the block runs only after `accept` and only once, because the first round returns before the
   block starts.

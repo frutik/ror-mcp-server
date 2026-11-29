@@ -729,6 +729,9 @@ end
 - If the user declines, the tool returns "The user declined refund_order." as a normal result.
   If the user closes the form, the client may send nothing; the tool doesn't run either way.
 - Arguments over 2 KiB of JSON are refused, not shortened: the user must see everything that runs.
+- **One "yes" is not single-use.** Within its 10 minutes, a client that resends the accepted call
+  (after a timeout, say) runs the tool again. Make `confirm:` tools safe to repeat, for example a
+  refund keyed on `order_id` that does nothing the second time.
 - The answer is bound to the exact tool, arguments and server, and expires after 10 minutes. It is
   sealed with a key derived from `secret_key_base` (set `c.request_state_key` to 32 bytes to use
   another), so every worker must share it.
