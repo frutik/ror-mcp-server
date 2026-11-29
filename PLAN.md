@@ -390,6 +390,11 @@ module Sales
       param :order_id, :integer, required: true
       param :reason,   :string,  required: true
     end
+
+    # asks the user first (MCP elicitation); stateless servers only (ADR 0016)
+    tool :refund_order, writes: true, confirm: true, description: "…" do
+      param :order_id, :integer, required: true
+    end
   end
 end
 ```

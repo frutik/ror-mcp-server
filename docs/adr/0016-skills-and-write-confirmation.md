@@ -1,6 +1,6 @@
 # 16. Serve skills; confirm writes by elicitation; no tasks or uploads yet
 
-Date: 2026-11-29 · Status: Proposed
+Date: 2026-11-29 · Status: Accepted (confirming writes implemented; skills parked, see below)
 
 ## Context
 
@@ -124,6 +124,19 @@ tool :refund_order, writes: true, confirm: true, description: "Refund an order" 
   "status"). We will revisit when the SDK ships tasks.
 - **File uploads.** These are not in the spec or the SDK yet. When they arrive they will have to
   work within `max_request_bytes` (ADR 0013), which caps request bodies at 4 MiB by default.
+
+### Status (2026-11-29)
+
+- **Confirming writes is implemented** as decided above. Two details were settled while building it:
+  - `confirm:` is checked in `Toolset.validate!`, which runs at boot (`to_prepare`) and in
+    `ror_mcp:check`.
+  - The seal key is a setting, `request_state_key`, which defaults to a key derived from
+    `secret_key_base`. Gem specs and non-Rails hosts have no `secret_key_base`.
+- **Skills are parked.** The server side works: with `skills:` set, `server/discover` advertises
+  the extension and `skills/list` returns the skill. But Claude Code 2.1.332 never asked for it.
+  Its MCP skills client is behind a feature flag that is off by default, and it skips some account
+  types. The pass-through code is on the `feat/mcp-skills` branch. Revisit when a client in use
+  requests `skills/list`.
 
 ## Consequences
 

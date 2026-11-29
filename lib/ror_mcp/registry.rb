@@ -22,11 +22,16 @@ module RorMcp
       end
     end
 
+    # The published toolsets of one server.
+    def toolsets_for(server_key)
+      server_key = server_key.to_sym
+      @mutex.synchronize { @toolsets.dup }.select { |t| t.published? && t.server_key == server_key }
+    end
+
     # The MCP tools of one server's toolsets. A tool name may appear once per server.
     def toolset_tools_for(server_key)
       server_key = server_key.to_sym
-      toolsets = @mutex.synchronize { @toolsets.dup }.select { |t| t.published? && t.server_key == server_key }
-      toolsets.each_with_object({}) do |toolset, by_name|
+      toolsets_for(server_key).each_with_object({}) do |toolset, by_name|
         toolset.tools.each_key do |name|
           if by_name.key?(name)
             raise ConfigurationError, "Tool #{name.inspect} is published twice on server #{server_key.inspect}: " \

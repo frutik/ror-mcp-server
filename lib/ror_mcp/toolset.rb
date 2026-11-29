@@ -17,7 +17,7 @@ module RorMcp
   # `request`. The return value becomes content the way FastMCP converts it;
   # an exception becomes an isError result.
   class Toolset
-    Tool = Struct.new(:name, :description, :params, :writes, :serialize_with, keyword_init: true)
+    Tool = Struct.new(:name, :description, :params, :writes, :serialize_with, :confirm, keyword_init: true)
     Param = Struct.new(:name, :type, :required, :default, :desc, keyword_init: true)
 
     # JSON Schema of a parameter type, as pydantic writes it for the Python hint.
@@ -54,12 +54,14 @@ module RorMcp
       # `writes: true` marks a tool that changes data (it runs outside the
       # read-only envelope, PLAN M6). `serialize_with:` shapes the return value
       # first: a callable, a Blueprinter-style class (render_as_hash) or a
-      # serializer class (new(value).as_json).
-      def tool(name, description:, writes: false, serialize_with: nil, &block)
+      # serializer class (new(value).as_json). `confirm: true` (or a callable
+      # given the arguments that returns whether to ask) makes a writing tool
+      # ask the user before it runs (ADR 0016); stateless servers only.
+      def tool(name, description:, writes: false, serialize_with: nil, confirm: nil, &block)
         builder = ParamBuilder.new
         builder.instance_eval(&block) if block
         @tools = tools.merge(name.to_s => Tool.new(name: name.to_s, description: description, params: builder.params,
-                                                   writes: writes, serialize_with: serialize_with))
+                                                   writes: writes, serialize_with: serialize_with, confirm: confirm))
       end
 
       def tools
@@ -95,12 +97,18 @@ module RorMcp
 
           raise ConfigurationError, "#{name}: databases takes ActiveRecord classes, got #{database.inspect}"
         end
-        tools.each_key do |tool_name|
-          next if method_defined?(tool_name)
+        tools.each_value do |tool|
+          unless method_defined?(tool.name)
+            raise ConfigurationError, "#{name} declares tool #{tool.name.inspect} but has no method #{tool.name}"
+          end
 
-          raise ConfigurationError, "#{name} declares tool #{tool_name.inspect} but has no method #{tool_name}"
+          validate_confirm!(tool) if tool.confirm
         end
         true
+      end
+
+      def confirm?
+        tools.each_value.any?(&:confirm)
       end
 
       def mcp_tools
@@ -127,6 +135,17 @@ module RorMcp
         end
       end
 
+      def validate_confirm!(tool)
+        unless tool.confirm == true || tool.confirm.respond_to?(:call)
+          raise ConfigurationError, "#{name}##{tool.name}: confirm: takes true or a callable, got #{tool.confirm.inspect}"
+        end
+        raise ConfigurationError, "#{name}##{tool.name}: confirm: needs writes: true" unless tool.writes
+        return if RorMcp.configuration.server_config(server_key).stateless
+
+        raise ConfigurationError, "#{name}##{tool.name} uses confirm:, which needs a stateless: true server " \
+                                  "(ADR 0016); #{server_key.inspect} is stateful"
+      end
+
       def schema_for(type)
         return { "items" => schema_for(type.first), "type" => "array" } if type.is_a?(Array)
 
@@ -145,13 +164,18 @@ module RorMcp
     # conversion. Tools not declared `writes: true` run in the read-only envelope.
     def self.call(tool, arguments, server_context)
       Instrumentation.instrument("tool.ror_mcp", server: server_key, tool: tool.name) do |payload|
-        response = run(tool, arguments, server_context)
-        payload[:error] = response.content.first[:text] if response.error?
+        response = run(tool, arguments, server_context, payload)
+        payload[:error] = response.content.first[:text] if response.is_a?(MCP::Tool::Response) && response.error?
         response
       end
     end
 
-    def self.run(tool, arguments, server_context)
+    def self.run(tool, arguments, server_context, payload = {})
+      if tool.confirm
+        stop = Confirmation.new(tool, arguments, server_context).check(payload)
+        return stop if stop
+      end
+
       context = server_context.respond_to?(:auth_info) ? server_context.auth_info : nil
       instance = new(context: context, request: RorMcp.current_request)
       names = tool.params.map { |p| p.name.to_sym }

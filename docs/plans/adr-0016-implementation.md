@@ -7,8 +7,8 @@ research.
 | Step | What | Release | Size |
 |---|---|---|---|
 | 0 | Spike: does a real client send 2026-07-28 requests with `elicitation.form`? **Done: go** | none | S |
-| 1 | Skills | 0.2.x minor | M |
-| 2 | Confirming writes | 0.2.x minor | M–L |
+| 1 | Skills **(parked: no client fetches them yet, see ADR 0016 Status)** | 0.2.x minor | M |
+| 2 | Confirming writes **(done)** | 0.2.x minor | M–L |
 | 3 | Docs: PLAN, README, CHANGELOG, ADR status | with each PR | S |
 
 Everything below uses the installed `mcp` 1.10.0. No new dependency.

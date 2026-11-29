@@ -31,6 +31,8 @@ module RorMcp
                   :description_budget
     # Bytes of a POST body; larger requests get 413. nil = no bound (the SDK still caps at 4 MiB).
     attr_reader :max_request_bytes
+    # 32 bytes that seal the state of `confirm:` tools (ADR 0016); nil = derived from secret_key_base.
+    attr_writer :request_state_key
 
     def initialize
       @servers = {}
@@ -49,6 +51,13 @@ module RorMcp
       @allowed_origins = []
       @max_request_bytes = 4 * 1024 * 1024
       default_server
+    end
+
+    def request_state_key
+      key = @request_state_key || Rails.application&.key_generator&.generate_key("ror_mcp request state", 32)
+      return key if key.is_a?(String) && key.bytesize == 32
+
+      raise ConfigurationError, "confirm: tools need request_state_key (32 bytes) or a Rails app with secret_key_base"
     end
 
     def max_request_bytes=(bytes)

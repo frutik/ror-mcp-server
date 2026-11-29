@@ -57,7 +57,8 @@ by Omar BENHAMID, and speaks the same tools and query language.
 - **Authentication** is one block: return a context object or `nil` (401). The context
   reaches collection scopes and tools.
 - **Safe by default:** queries run in a read-only transaction, with a statement timeout and
-  default and maximum row limits. Tools must declare that they write.
+  default and maximum row limits. Tools must declare that they write, and can ask the user to
+  confirm before they run.
 - **Multiple databases and sharding:** `connects_to` per collection, and a routing field
   that lets the client pick the shard.
 - **JSON, CSV or JSONL output,** inline or as an embedded resource.
@@ -409,6 +410,8 @@ end
   class (`render_as_hash`), or a serializer class (`new(value).as_json`).
 - Exceptions become tool errors ("Error executing tool …") with the message.
 - Tools run read-only. A tool that writes must declare `writes: true`.
+- A writing tool can ask the user before it runs: `confirm: true`. See
+  [Confirming writes](#confirming-writes).
 - A toolset whose tools read another database names its connection class, so read-only tools
   get a rolled-back read-only transaction there too (see [Safety](#safety)):
 
@@ -434,6 +437,7 @@ RorMcp.configure do |c|
   c.session_store      = :memory      # :memory | :cache (Rails.cache) | object with create/exists?/delete
   c.max_request_bytes  = 4 * 1024 * 1024 # larger POST bodies get 413; nil = no bound
   c.instructions_tool  = true         # publish get_server_instructions
+  c.request_state_key  = nil          # 32 bytes sealing confirm: answers; nil = from secret_key_base
 
   c.read_role          = nil          # e.g. :reading, to run queries on a replica
   c.statement_timeout  = nil          # e.g. 15.seconds (PostgreSQL, MySQL)
@@ -688,12 +692,48 @@ error with `description_budget_mode = :raise`.
 | Event | Payload |
 |---|---|
 | `query.ror_mcp` | server, collection, pipeline, rows (count), error |
-| `tool.ror_mcp` | server, tool, error |
+| `tool.ror_mcp` | server, tool, error, confirmation |
 
 ```ruby
 c.on_query { |event| Rails.logger.info(event.to_h.to_json) }   # name, server, collection, pipeline, rows, duration_ms, error
 c.on_tool  { |event| StatsD.timing("mcp.tool.#{event.tool}", event.duration_ms) }
 ```
+
+### Confirming writes
+
+A tool that changes data can ask the user first. The client shows a form with the tool's name and
+arguments, and the tool runs only if the user accepts:
+
+```ruby
+class Orders::Tools < RorMcp::Toolset
+  server :ops                                   # must be a stateless: true server
+
+  tool :refund_order, writes: true, confirm: true, description: "Refund an order" do
+    param :order_id, :integer, required: true
+  end
+
+  # or decide per call: ask only for large refunds
+  tool :refund_amount, writes: true, confirm: ->(args) { args[:amount] > 100 }, description: "…" do
+    param :amount, :integer, required: true
+  end
+end
+```
+
+- **This stops model mistakes; it is not authorization.** The client produces the answer, and a
+  client can answer "accept" without asking anyone. Check permissions in `authenticate` and in
+  the tool.
+- It needs a client on MCP 2026-07-28 that supports form elicitation (Claude Code does). Other
+  clients get an error and the tool does not run.
+- It works only on `stateless: true` servers. A stateful server makes clients fall back to the
+  older protocol, so `confirm:` there is refused at boot.
+- If the user declines, the tool returns "The user declined refund_order." as a normal result.
+  If the user closes the form, the client may send nothing; the tool doesn't run either way.
+- Arguments over 2 KiB of JSON are refused, not shortened: the user must see everything that runs.
+- The answer is bound to the exact tool, arguments and server, and expires after 10 minutes. It is
+  sealed with a key derived from `secret_key_base` (set `c.request_state_key` to 32 bytes to use
+  another), so every worker must share it.
+- `on_tool` events carry `confirmation`: `:asked`, `:accepted`, `:declined`, `:refused_client`,
+  `:refused_too_long` or `:proc_error`.
 
 ### Generators and rake tasks
 
