@@ -1,0 +1,14 @@
+---
+name: <%= name %>
+description: Say what this skill is for and when to use it, so the AI client loads it at the right time.
+---
+
+# <%= name.titleize %>
+
+Steps the client should follow, in order. Name the tools and collections it should use, the
+filters it must always apply, and how to present the result.
+
+1. Call `get_server_instructions` first.
+2. …
+
+Files next to this one (examples, reference tables) are published with the skill.

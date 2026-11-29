@@ -1,6 +1,6 @@
 # 16. Serve skills; confirm writes by elicitation; no tasks or uploads yet
 
-Date: 2026-11-29 · Status: Accepted (confirming writes implemented; skills parked, see below)
+Date: 2026-11-29 · Status: Accepted (both implemented, see Status below)
 
 ## Context
 
@@ -132,11 +132,15 @@ tool :refund_order, writes: true, confirm: true, description: "Refund an order" 
     `ror_mcp:check`.
   - The seal key is a setting, `request_state_key`, which defaults to a key derived from
     `secret_key_base`. Gem specs and non-Rails hosts have no `secret_key_base`.
-- **Skills are parked.** The server side works: with `skills:` set, `server/discover` advertises
-  the extension and `skills/list` returns the skill. But Claude Code 2.1.332 never asked for it.
-  Its MCP skills client is behind a feature flag that is off by default, and it skips some account
-  types. The pass-through code is on the `feat/mcp-skills` branch. Revisit when a client in use
-  requests `skills/list`.
+- **Skills are implemented** as decided above. Settled while building them:
+  - A bad skill fails at boot: `to_prepare` scans every server's skills directory.
+  - The engine tells Zeitwerk to ignore each skills directory, which must happen before the
+    autoloader is set up. Without that, a skill shipping a `.rb` script stops the app from booting
+    ("wrong constant name Order-report"). The engine also adds each directory to `watchable_dirs`
+    for every extension.
+  - Claude Code 2.1.332 has a skills client but did not request `skills/list`: it is behind a
+    feature flag, off by default, and skips some account types. Skills ship anyway. Other clients
+    and later Claude Code versions use the same extension, and clients without it ignore it.
 
 ## Consequences
 

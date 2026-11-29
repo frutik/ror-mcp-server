@@ -52,6 +52,8 @@ by Omar BENHAMID, and speaks the same tools and query language.
   never interpolated into SQL.
 - **Tools:** Ruby methods with declared parameters. Return values become tool results, and
   exceptions become tool errors.
+- **Skills:** `SKILL.md` playbooks that clients load when a task needs them (MCP Skills
+  extension).
 - **Several servers in one app,** each with its own collections, tools, instructions and
   authentication.
 - **Authentication** is one block: return a context object or `nil` (401). The context
@@ -430,7 +432,8 @@ RorMcp.configure do |c|
   c.default_server name: "myapp", instructions: "…", stateless: false
   c.server :reports, name: "myapp-reports", instructions: "…", stateless: true,
            authenticate: ->(request) { … },  # per server: a callable, or false for none
-           icons: [{ src: "https://…/icon.png", mimeType: "image/png" }] # shown by clients, see Server icons
+           icons: [{ src: "https://…/icon.png", mimeType: "image/png" }], # shown by clients, see Server icons
+           skills: Rails.root.join("app/mcp/skills/reports")           # playbooks for clients, see Skills
 
   c.authenticate { |request| … }      # global: return a context or nil (401)
   c.allowed_origins    = []           # browser origins besides the server's own, or :any (403 otherwise)
@@ -699,6 +702,41 @@ c.on_query { |event| Rails.logger.info(event.to_h.to_json) }   # name, server, c
 c.on_tool  { |event| StatsD.timing("mcp.tool.#{event.tool}", event.duration_ms) }
 ```
 
+### Skills
+
+A skill is a playbook the client loads when a task calls for it: how to answer a kind of question
+with your tools and collections ("orders are in cents", "always `$match` on `shop` first", a worked
+pipeline). Tool descriptions and `instructions` are sent to every session; a skill costs context
+only when used. Skills are served through the MCP Skills extension
+(`io.modelcontextprotocol/skills`).
+
+```sh
+bin/rails g ror_mcp:skill order-report --server reports
+```
+
+```ruby
+c.server :reports, stateless: true, skills: Rails.root.join("app/mcp/skills/reports")
+```
+
+Each directory under `skills:` holding a `SKILL.md` is one skill. Its frontmatter `name` must match
+the directory name (lowercase letters, digits and single hyphens), and it needs a `description`
+saying when to use it. Files next to `SKILL.md` (examples, scripts) are published with it.
+
+- **Which clients use them:** only clients on MCP 2026-07-28 ask for skills, so publish them on a
+  `stateless: true` server. Claude Code 2.1.332 ships support but keeps it behind a feature flag
+  that is off for most accounts, so check that your client lists them before relying on them.
+  Clients that don't support skills ignore them.
+- **Where to put guidance:** short and always needed → the tool description or `instructions`;
+  long, or only for some tasks → a skill.
+- **Everything in the directory is published** to every client that can reach the server, editor
+  backups included (the generator adds `*~` to `.gitignore`; dotfiles and symlinks are skipped).
+  Don't put anything there you wouldn't put in a tool description.
+- **Errors fail at boot:** a bad name, a missing `description` or an empty directory stops the app
+  with the server, skill and rule named; `ror_mcp:check` reports them too.
+- **In development,** editing a skill reloads it on the next request. Its `.rb` scripts are never
+  loaded as app code.
+- At most 512 files and 16 MiB per skill (the SDK's limits).
+
 ### Confirming writes
 
 A tool that changes data can ask the user first. The client shows a form with the tool's name and
@@ -744,6 +782,7 @@ end
 bin/rails g ror_mcp:install                                              # initializer, route, app/mcp/
 bin/rails g ror_mcp:collection Sales::Order --server sales --fields id number status [--model Order]
 bin/rails g ror_mcp:toolset Sales::CatalogSearch [--server sales]
+bin/rails g ror_mcp:skill order-report [--server sales]                   # app/mcp/skills/<server>/<name>/SKILL.md
 bin/rails "ror_mcp:describe[sales]"                                      # one server, or all without [ ]
 bin/rails ror_mcp:check                                                  # exits 1 on problems
 ```

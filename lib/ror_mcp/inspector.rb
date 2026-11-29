@@ -17,6 +17,10 @@ module RorMcp
         server.tools.each do |tool|
           io.puts "  tool #{tool.name_value} — #{tool.description_value.to_s.length} chars"
         end
+        (server.skills? ? server.resolved_skills : []).each do |skill|
+          files = skill.dynamic? ? "dynamic" : "#{skill.resources.size} files, #{skill.resources.sum(&:size)} bytes"
+          io.puts "  skill #{skill.skill_path.join('/')} — #{files}"
+        end
         collections = RorMcp.registry.collections_for(key)
         next if collections.empty?
 
@@ -46,6 +50,7 @@ module RorMcp
           problems << "#{key}: #{e.message}"
         end
         RorMcp.registry.toolset_tools_for(key)
+        RorMcp.server(key).mcp_server if RorMcp.server(key).skills? # the SDK checks the skills when it builds
         budget = RorMcp.configuration.description_budget
         if budget && !collections.empty?
           size = Tools::QueryTool.description(collections).length
