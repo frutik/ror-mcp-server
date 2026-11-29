@@ -1,15 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 — 2026-11-29
 
 ### Fixed
 
-These change `:fixed` only; `:parity` is unchanged.
+These change `:fixed` only; `:parity` is unchanged except for the `_id: {}` crash.
 
 - A `$limit` followed by `$match` or `$sort` no longer gets cut down to `default_limit`.
 - `{"$project": {"_id": 0}}` drops `id` and keeps the other fields. A `$project` that leaves no
   fields is an error. Before, both returned every published field.
 - `$group` without accumulators gives one row per group. Before, it gave one row per record.
+- `{"$group": {"_id": {}}}` without accumulators no longer raises. `:fixed` gives one empty group
+  when any row matches, none otherwise; `:parity` returns every row, as django-mcp-server does.
 
 ## 0.2.0 — 2026-11-29
 
