@@ -7,7 +7,7 @@ research.
 | Step | What | Release | Size |
 |---|---|---|---|
 | 0 | Spike: does a real client send 2026-07-28 requests with `elicitation.form`? **Done: go** | none | S |
-| 1 | Skills **(done; Claude Code keeps its client behind a flag, see ADR 0016 Status)** | 0.2.x minor | M |
+| 1 | Skills **(done; Claude Code: public beta, interactive sessions only, see ADR 0016 Status)** | 0.2.x minor | M |
 | 2 | Confirming writes **(done)** | 0.2.x minor | M–L |
 | 3 | Docs: PLAN, README, CHANGELOG, ADR status | with each PR | S |
 

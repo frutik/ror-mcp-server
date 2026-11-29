@@ -723,9 +723,7 @@ the directory name (lowercase letters, digits and single hyphens), and it needs 
 saying when to use it. Files next to `SKILL.md` (examples, scripts) are published with it.
 
 - **Which clients use them:** only clients on MCP 2026-07-28 ask for skills, so publish them on a
-  `stateless: true` server. Claude Code 2.1.332 ships support but keeps it behind a feature flag
-  that is off for most accounts, so check that your client lists them before relying on them.
-  Clients that don't support skills ignore them.
+  `stateless: true` server. Clients that don't support skills ignore them.
 - **Where to put guidance:** short and always needed → the tool description or `instructions`;
   long, or only for some tasks → a skill.
 - **Everything in the directory is published** to every client that can reach the server, editor
@@ -736,6 +734,41 @@ saying when to use it. Files next to `SKILL.md` (examples, scripts) are publishe
 - **In development,** editing a skill reloads it on the next request. Its `.rb` scripts are never
   loaded as app code.
 - At most 512 files and 16 MiB per skill (the SDK's limits).
+
+#### Using skills in Claude Code
+
+Claude Code supports skills from MCP servers as a public beta, from v2.1.331
+([docs](https://code.claude.com/docs/en/mcp.md#use-skills-from-mcp-servers)).
+
+1. **Serve them on a stateless server.** Claude Code asks for skills only on MCP 2026-07-28,
+   which it uses only with `stateless: true` servers. On a stateful server it falls back to
+   2025-11-25 and never sees them.
+2. **Use a Claude Code that loads them:**
+   - Sign in with `/login` on a **Pro, Max or Ultra** plan: skills are on.
+   - **Team or Enterprise:** they are off until an admin turns them on for the organization.
+     Admins can also turn them off for managed devices with the managed setting
+     `disableDirectMcpSkills`.
+   - **API key or Console login:** not available yet.
+   - **Not supported** in `claude -p` (headless), the Agent SDK, GitHub Actions, cloud sessions, with
+     a custom `ANTHROPIC_BASE_URL`, or through Bedrock, Vertex or Foundry.
+   - A supported model is required: Fable, Claude Opus 4.8, Sonnet 5, Haiku 5.5 or later. See
+     [where MCP skills are supported](https://code.claude.com/docs/en/mcp.md#where-mcp-skills-are-supported).
+3. **Connect the server** over HTTP, as usual:
+
+   ```sh
+   claude mcp add --transport http reports https://app.example.com/mcp/reports \
+     --header "Authorization: Bearer $TOKEN"
+   ```
+
+4. **Check that they loaded:** type `/` in an interactive session, or run `/skills`. A server's
+   skills are listed as `<server>:<skill>`, for example `/reports:order-report`. Claude also loads
+   them by itself when a task matches their `description`.
+5. **If they don't show up:** run `claude --debug=mcp` and look for the server's skills lines, and
+   check the Protocol row for the server in `/mcp`: it must be 2026-07-28. Make sure the server is
+   `stateless: true`.
+
+A user can block one server's skills with a `/permissions` deny rule such as
+`Skill(mcp__reports__*)`.
 
 ### Confirming writes
 

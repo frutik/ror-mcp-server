@@ -138,9 +138,11 @@ tool :refund_order, writes: true, confirm: true, description: "Refund an order" 
     autoloader is set up. Without that, a skill shipping a `.rb` script stops the app from booting
     ("wrong constant name Order-report"). The engine also adds each directory to `watchable_dirs`
     for every extension.
-  - Claude Code 2.1.332 has a skills client but did not request `skills/list`: it is behind a
-    feature flag, off by default, and skips some account types. Skills ship anyway. Other clients
-    and later Claude Code versions use the same extension, and clients without it ignore it.
+  - Claude Code supports MCP skills as a public beta from v2.1.331. They are on for Pro, Max and
+    Ultra logins, and off for Team and Enterprise until an admin enables them. API-key logins don't
+    have them yet. The spike's `claude -p` run did not request `skills/list` because headless mode
+    is one of the documented unsupported cases, not because the feature was off. An interactive
+    check of `/skills` against this server is still to do.
 
 ## Consequences
 
