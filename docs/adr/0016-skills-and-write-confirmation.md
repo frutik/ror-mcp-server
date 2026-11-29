@@ -16,10 +16,11 @@ Claude Code now use:
 
 Two needs in this gem match the first two features:
 
-- The query tool's description must match django-mcp-server word for word (PLAN §1B), so an app
-  cannot add its own guidance there ("orders are in cents", "always `$match` on `shop` first").
-  `instructions` and `get_server_instructions` help, but the model reads them all at once and
-  never loads them on demand.
+- Apps need to give the model guidance that is longer than a tool description ("orders are in
+  cents", "always `$match` on `shop` first", worked pipelines for common questions). Today that
+  goes into the tool description, a collection's `instructions`, or `get_server_instructions`. All
+  three are sent in full to every session and cost context whether they are used or not. A skill
+  is listed by name and description only, and the model loads its body when a task calls for it.
 - `writes: true` tools (ADR 0005) run outside the read-only envelope, and the only thing between
   the model and a write is the client's permission prompt. The server has no way to ask the user
   itself.
@@ -39,8 +40,8 @@ end
 
 - `skills:` takes a directory (passed to `MCP::Skill.from_directory`) or an Array of `MCP::Skill`.
   `RorMcp::Server#build` passes it to `MCP::Server.new(skills:)`. Nothing else in the gem changes.
-- Nothing is published unless `skills:` is set, so `:parity` servers and existing apps answer
-  `initialize` and `tools/list` exactly as they do today.
+- Nothing is published unless `skills:` is set, so existing apps answer `initialize` and
+  `tools/list` exactly as they do today.
 - The directory is scanned when the server is built, which already happens again on every dev
   reload (`Engine` `to_prepare`). Edits show up after a reload, the same as `app/mcp`.
 - `rails g ror_mcp:skill NAME [--server=S]` writes a `SKILL.md` skeleton with valid frontmatter.
@@ -58,8 +59,8 @@ tool :refund_order, writes: true, confirm: true, description: "Refund an order" 
 - `confirm: true` only works on `stateless: true` servers, and raises at boot on a stateful one.
   The reason: a 2026-07-28 client sends no `initialize` and no `Mcp-Session-Id`, so on a stateful
   server `RorMcp::Endpoint` answers 400 "Session required" (`endpoint.rb`, after the `stateless?`
-  bypass) before the SDK sees the request. Letting such requests skip the Django session rules
-  would be a separate decision with parity impact, and this ADR does not make it.
+  bypass) before the SDK sees the request. Letting such requests skip the endpoint's session
+  rules would be a separate decision, and this ADR does not make it.
 - On the first call, `Toolset` returns an `InputRequiredResult` holding one `elicitation/create`
   (form mode) that shows the tool name and its arguments, plus a sealed `request_state`. It does
   this before the block runs.
@@ -103,8 +104,8 @@ tool :refund_order, writes: true, confirm: true, description: "Refund an order" 
 
 ### Pros
 
-- Apps can document their data for the model without touching the tool text that has to match
-  Django. The model loads a skill only when it needs it, so skills cost no context until used.
+- Long guidance moves out of the tool description into skills, which cost no context until the
+  model loads one. Short, always-needed hints still belong in the description.
 - Skills live in the app's repository next to `app/mcp`, so a change to a tool and the change to
   its skill go in the same commit.
 - A write can wait for the user's approval no matter which client runs the agent. The approval is
@@ -112,8 +113,7 @@ tool :refund_order, writes: true, confirm: true, description: "Refund an order" 
   "refund order 2".
 - Both features are a thin layer over the SDK. We write about 100 lines of our own code and no
   protocol code.
-- Both are opt-in, so existing servers, the parity golden files and the Django mirror stay
-  unchanged.
+- Both are opt-in, so existing servers stay unchanged.
 
 ### Cons
 
@@ -124,14 +124,15 @@ tool :refund_order, writes: true, confirm: true, description: "Refund an order" 
 - Clients on the 2025-xx protocols cannot call `confirm: true` tools at all. During the migration
   period some users will see those tools refused. The other choice, running the write without a
   confirmation, is worse.
-- Only stateless servers can use confirmation. An app that wants it on a stateful (Django-style
-  session) server has to move those tools to a separate `stateless: true` server.
+- Only stateless servers can use confirmation. An app that wants it on a stateful (session)
+  server has to move those tools to a separate `stateless: true` server.
 - Each confirmed call takes two round trips and runs the tool's argument validation twice (the SDK
   replays the handler).
 - The skills feature depends on an SDK extension still marked beta (SEP-2640). If its format
   changes we may need an SDK bump, but the gem's own API (a directory path) should not change.
-- Every server that sets `skills:` declares one more capability in `initialize`. If someone later
-  configures skills on a parity server, its recordings will differ from Django's.
+- Every server that sets `skills:` declares one more capability in `initialize`.
+- Guidance can now live in three places (description, `instructions`, skills). The README needs a
+  rule of thumb for which goes where, or apps will duplicate it.
 
 ### Edge cases
 
@@ -176,9 +177,7 @@ Confirmation:
 
 ### To do on acceptance
 
-- PLAN.md §1B (features beyond 0.5.7) and §4 (DSL): add `skills:` and `confirm:`.
-- DEVELOPMENT.md: neither feature exists in django-mcp-server, so both count as additions with no
-  parity impact.
+- PLAN.md §4 (DSL): add `skills:` and `confirm:`.
 - README: a "Skills" section, and a "Confirming writes" section that says it is not authorization.
 - Specs: skill build failures, `confirm` on each wire, a forged or expired state, decline, and the
   proc form.
