@@ -185,6 +185,10 @@ RSpec.describe RorMcp::Pipeline::Compiler do
       expect(rows([{ "$group" => { "_id" => nil } }])).to eq([{}])
     end
 
+    it "returns every row unprojected for _id {} without accumulators, as values().annotate() does" do
+      expect(rows([{ "$group" => { "_id" => {} } }])).to eq(rows([]))
+    end
+
     it "validates like django-mcp-server" do
       expect { rows([{ "$group" => { "_id" => nil } }, { "$limit" => 1 }]) }.to raise_error(/must be the last stage/)
       expect { rows([{ "$group" => { "_id" => nil, "x" => { "$push" => "$id" } } }]) }.to raise_error(/Unsupported aggregation operator: \$push/)

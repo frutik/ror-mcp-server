@@ -254,6 +254,12 @@ RSpec.describe "fixed semantics" do
       expect(rows([{ "$group" => { "_id" => "$status" } }]).size).to eq(3)
     end
 
+    it "gives one empty group for _id {} without accumulators, none for no rows" do
+      expect(rows([{ "$group" => { "_id" => {} } }])).to eq([{}])
+      expect(rows([{ "$match" => { "status" => "nope" } }, { "$group" => { "_id" => {} } }])).to eq([])
+      expect(rows([{ "$limit" => 2 }, { "$group" => { "_id" => {} } }])).to eq([{}])
+    end
+
     it "leaves $group unbounded under :parity, as django-mcp-server does" do
       orders.max_limit 1
       parity = RorMcp::Pipeline::Compiler.new(orders, ShopDb::Order.all, collections: collections, semantics: :parity)

@@ -374,6 +374,9 @@ module RorMcp
 
         # aggregate() with nothing to compute is {}.
         return [{}] if group_id.nil? && aggregates.empty?
+        # _id {} and nothing to compute: nothing to select. :parity: values().annotate() is every row,
+        # unprojected. :fixed: one empty group if there is any row, as in MongoDB.
+        return fixed? ? one_empty_group : fetch if keys.empty? && aggregates.empty?
 
         rows = run_group(keys.values.uniq, aggregates)
         # aggregate() returns plain keys; values().annotate() rows are remapped and nested.
@@ -385,6 +388,10 @@ module RorMcp
           keys.each { |output, path| assign(out, output.split("."), row[path]) }
           out
         end
+      end
+
+      def one_empty_group
+        select_rows(@relation.except(:select, :order).select(Arel.sql("1")).limit(1)).empty? ? [] : [{}]
       end
 
       # [Arel expression, value caster] for one accumulator.
