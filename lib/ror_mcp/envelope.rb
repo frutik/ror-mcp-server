@@ -101,7 +101,8 @@ module RorMcp
   # ActiveSupport::Notifications events "query.ror_mcp" and "tool.ror_mcp",
   # plus the configuration's on_query / on_tool callbacks.
   module Instrumentation
-    Event = Struct.new(:name, :server, :collection, :tool, :pipeline, :rows, :duration_ms, :error, keyword_init: true)
+    Event = Struct.new(:name, :server, :collection, :tool, :pipeline, :rows, :duration_ms, :error, :confirmation,
+                       keyword_init: true)
 
     module_function
 
@@ -111,7 +112,7 @@ module RorMcp
       ActiveSupport::Notifications.instrument(name, payload) { yield payload }
     ensure
       event = Event.new(name: name, duration_ms: ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round(2),
-                        **payload.slice(:server, :collection, :tool, :pipeline, :rows, :error))
+                        **payload.slice(:server, :collection, :tool, :pipeline, :rows, :error, :confirmation))
       subscribers = name.start_with?("query") ? RorMcp.configuration.query_subscribers : RorMcp.configuration.tool_subscribers
       subscribers.each { |subscriber| subscriber.call(event) }
     end

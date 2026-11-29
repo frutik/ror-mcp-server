@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- `confirm:` on a `writes: true` tool asks the user before it runs, through MCP elicitation
+  (`input_required`, MCP 2026-07-28). Stateless servers only; clients without form elicitation
+  get an error and the tool does not run. The answer is sealed and bound to the tool, its
+  arguments and the server (`request_state_key`, default from `secret_key_base`). `on_tool`
+  events carry `confirmation`. An accepted answer is not single-use: resending it within 10
+  minutes runs the tool again, so `confirm:` tools must be safe to repeat. ADR 0016.
+
 ## 0.1.3 — 2026-10-24
 
 ### Added

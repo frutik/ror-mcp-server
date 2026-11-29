@@ -1,6 +1,6 @@
 # 16. Serve skills; confirm writes by elicitation; no tasks or uploads yet
 
-Date: 2026-11-29 · Status: Proposed
+Date: 2026-11-29 · Status: Accepted (confirming writes implemented; skills parked, see below)
 
 ## Context
 
@@ -125,6 +125,19 @@ tool :refund_order, writes: true, confirm: true, description: "Refund an order" 
 - **File uploads.** These are not in the spec or the SDK yet. When they arrive they will have to
   work within `max_request_bytes` (ADR 0013), which caps request bodies at 4 MiB by default.
 
+### Status (2026-11-29)
+
+- **Confirming writes is implemented** as decided above. Two details were settled while building it:
+  - `confirm:` is checked in `Toolset.validate!`, which runs at boot (`to_prepare`) and in
+    `ror_mcp:check`.
+  - The seal key is a setting, `request_state_key`, which defaults to a key derived from
+    `secret_key_base`. Gem specs and non-Rails hosts have no `secret_key_base`.
+- **Skills are parked.** The server side works: with `skills:` set, `server/discover` advertises
+  the extension and `skills/list` returns the skill. But Claude Code 2.1.332 never asked for it.
+  Its MCP skills client is behind a feature flag that is off by default, and it skips some account
+  types. The pass-through code is on the `feat/mcp-skills` branch. Revisit when a client in use
+  requests `skills/list`.
+
 ## Consequences
 
 ### Pros
@@ -182,10 +195,16 @@ Skills:
 
 Confirmation:
 
-- **Replays and forged answers.** A replayed or edited `request_state`, a state issued for other
-  arguments or another tool, or an expired one is refused by `RequestStateSecurity` with an error
-  result, and the tool does not run. Rotating `secret_key_base` invalidates confirmations that are
-  still pending, which is acceptable.
+- **Forged answers.** An edited `request_state`, a state issued for other arguments, another tool
+  or another server, or an expired one is refused by `RequestStateSecurity` with an error, and the
+  tool does not run. Rotating `secret_key_base` invalidates confirmations that are still pending,
+  which is acceptable.
+- **Replays are not refused.** The seal has no one-time nonce, and the SDK keeps nothing between
+  rounds. So within the 10-minute TTL, resending an accepted retry (a client retrying after a
+  timeout does exactly this) runs the tool again. One "yes" can cause two writes. Making the state
+  single-use would need server-side storage shared by all workers, which the stateless design
+  avoids. So `confirm:` tools must be safe to repeat, the README says so, and a spec pins this
+  behaviour.
 - **No side effects before the answer.** The confirmation check runs before the tool's block. Code
   in the block runs only after `accept` and only once, because the first round returns before the
   block starts.

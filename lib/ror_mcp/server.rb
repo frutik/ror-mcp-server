@@ -13,6 +13,9 @@ module RorMcp
       tools: { listChanged: false },
     }.freeze
 
+    # Seconds a user has to answer a confirmation before its state expires.
+    CONFIRM_TTL = 600
+
     INSTRUCTIONS_TOOL_NAME = "get_server_instructions"
     INSTRUCTIONS_TOOL_DESCRIPTION = "Return MCP server instructions (if any). Always call first."
 
@@ -110,14 +113,15 @@ module RorMcp
     end
 
     def build_mcp_server
-      MCP::Server.new(
-        name: @name,
-        version: RorMcp::VERSION,
-        instructions: @instructions,
-        icons: @icons,
-        capabilities: CAPABILITIES,
-        tools: tools,
-      )
+      options = { name: @name, version: RorMcp::VERSION, instructions: @instructions, icons: @icons,
+                  capabilities: CAPABILITIES, tools: tools }
+      options[:request_state_security] = request_state_security if RorMcp.registry.toolsets_for(@key).any?(&:confirm?)
+      MCP::Server.new(**options)
+    end
+
+    # Seals the state of confirm: tools (ADR 0016): the same key on every worker, bound to this server.
+    def request_state_security
+      MCP::Server::RequestStateSecurity.new(key: @configuration.request_state_key, ttl: CONFIRM_TTL, audience: @key.to_s)
     end
 
     def instructions_tool
