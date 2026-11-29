@@ -5,6 +5,7 @@ require "rails/generators"
 require_relative "../../lib/generators/ror_mcp/install/install_generator"
 require_relative "../../lib/generators/ror_mcp/collection/collection_generator"
 require_relative "../../lib/generators/ror_mcp/toolset/toolset_generator"
+require_relative "../../lib/generators/ror_mcp/skill/skill_generator"
 
 RSpec.describe "generators" do
   around do |example|
@@ -62,6 +63,32 @@ RSpec.describe "generators" do
     source = read("app/mcp/catalog_search_tools.rb")
     expect(source).to start_with("class CatalogSearchTools < RorMcp::Toolset\n  tool :example")
     expect(source).to include("def example(query:)")
+  end
+
+  describe "ror_mcp:skill" do
+    it "writes a SKILL.md whose frontmatter the SDK accepts, under the server's directory" do
+      run(RorMcp::Generators::SkillGenerator, "order_report", "--server", "sales")
+
+      expect(read("app/mcp/skills/sales/order-report/SKILL.md")).to start_with("---\nname: order-report\ndescription: ")
+      expect(MCP::Skill.from_directory(File.join(@root, "app/mcp/skills/sales")).map(&:name)).to eq(["order-report"])
+    end
+
+    it "uses the default server's directory without --server" do
+      run(RorMcp::Generators::SkillGenerator, "order-report")
+
+      expect(File).to exist(File.join(@root, "app/mcp/skills/default/order-report/SKILL.md"))
+    end
+
+    it "ignores editor backups, which the SDK would publish" do
+      run(RorMcp::Generators::SkillGenerator, "order-report")
+
+      expect(read("app/mcp/skills/.gitignore")).to eq("*~\n")
+    end
+
+    it "refuses a name the skills rules reject" do
+      expect { RorMcp::Generators::SkillGenerator.new(["order--report"], {}, destination_root: @root).check_name }
+        .to raise_error(Thor::Error, /lowercase letters, digits and single hyphens/)
+    end
   end
 end
 

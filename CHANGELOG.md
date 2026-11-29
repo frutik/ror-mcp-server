@@ -4,6 +4,11 @@
 
 ### Added
 
+- `skills:` on a server publishes `SKILL.md` playbooks through the MCP Skills extension
+  (`io.modelcontextprotocol/skills`), and `rails g ror_mcp:skill` writes one. A bad skill fails boot
+  and `ror_mcp:check`; `ror_mcp:describe` lists skills. In development an edited skill reloads, and
+  `.rb` files in a skill are not autoloaded. ADR 0016.
+
 - `confirm:` on a `writes: true` tool asks the user before it runs, through MCP elicitation
   (`input_required`, MCP 2026-07-28). Stateless servers only; clients without form elicitation
   get an error and the tool does not run. The answer is sealed and bound to the tool, its

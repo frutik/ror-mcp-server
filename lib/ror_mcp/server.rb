@@ -26,6 +26,7 @@ module RorMcp
       @name = server_config.name
       @instructions = server_config.instructions
       @icons = server_config.icons
+      @skills = server_config.skills
       @stateless = server_config.stateless
       @authenticator = configuration.authenticator_for(server_config)
       @allowed_origins = configuration.allowed_origins_for(server_config)
@@ -38,6 +39,25 @@ module RorMcp
 
     def stateless?
       @stateless
+    end
+
+    def skills?
+      !@skills.nil?
+    end
+
+    # Raises ConfigurationError for a skills directory the SDK would refuse.
+    def check_skills!
+      resolved_skills if skills?
+      true
+    end
+
+    # Scanned on every build, so a development reload picks up edited skills.
+    def resolved_skills
+      return @skills unless @skills.is_a?(Pathname)
+
+      MCP::Skill.from_directory(@skills.to_s)
+    rescue ArgumentError => e
+      raise ConfigurationError, "MCP server #{@key.inspect} skills: #{e.message}"
     end
 
     # Registers an extra, hand-built MCP::Tool (toolsets and collections register themselves).
@@ -116,7 +136,12 @@ module RorMcp
       options = { name: @name, version: RorMcp::VERSION, instructions: @instructions, icons: @icons,
                   capabilities: CAPABILITIES, tools: tools }
       options[:request_state_security] = request_state_security if RorMcp.registry.toolsets_for(@key).any?(&:confirm?)
+      options[:skills] = resolved_skills if @skills
       MCP::Server.new(**options)
+    rescue ArgumentError => e
+      raise unless @skills
+
+      raise ConfigurationError, "MCP server #{@key.inspect} skills: #{e.message}"
     end
 
     # Seals the state of confirm: tools (ADR 0016): the same key on every worker, bound to this server.

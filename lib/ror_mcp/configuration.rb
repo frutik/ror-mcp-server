@@ -12,7 +12,7 @@ module RorMcp
     # false to disable authentication, or a callable(request) → context | nil.
     # `allowed_origins` is nil to inherit the global list.
     ServerConfig = Struct.new(:key, :name, :instructions, :stateless, :authenticate, :allowed_origins, :icons,
-                              keyword_init: true)
+                              :skills, keyword_init: true)
 
     DESCRIPTION_BUDGET_MODES = %i[warn raise].freeze
 
@@ -81,6 +81,15 @@ module RorMcp
       raise ConfigurationError, "icons: #{e.message}"
     end
 
+    # A directory of skill directories (scanned when the server is built), an Array of MCP::Skill, or nil.
+    def self.skills(skills)
+      return skills if skills.nil? || skills.is_a?(Pathname)
+      return Pathname.new(skills) if skills.is_a?(String)
+      return skills if skills.is_a?(Array) && skills.all?(MCP::Skill)
+
+      raise ConfigurationError, "skills: takes a directory path or an Array of MCP::Skill, got #{skills.inspect}"
+    end
+
     def self.origins(origins)
       return :any if origins == :any
 
@@ -116,7 +125,8 @@ module RorMcp
       server(:default, **options)
     end
 
-    def server(key, name: nil, instructions: nil, stateless: false, authenticate: nil, allowed_origins: nil, icons: nil)
+    def server(key, name: nil, instructions: nil, stateless: false, authenticate: nil, allowed_origins: nil, icons: nil,
+               skills: nil)
       key = key.to_sym
       @servers[key] = ServerConfig.new(
         key: key,
@@ -126,6 +136,7 @@ module RorMcp
         authenticate: authenticate,
         allowed_origins: allowed_origins.nil? ? nil : Configuration.origins(allowed_origins),
         icons: Configuration.icons(icons),
+        skills: Configuration.skills(skills),
       )
     end
 

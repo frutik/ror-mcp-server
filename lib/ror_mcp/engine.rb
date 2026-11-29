@@ -18,6 +18,20 @@ module RorMcp
       dir = Rails.root.join("app/mcp")
       Rails.autoloaders.main.eager_load_dir(dir.to_s) if dir.directory?
       RorMcp.registry.validate!
+      RorMcp.servers.each_value(&:check_skills!) # a broken SKILL.md fails boot, not the first request
+    end
+
+    # Skills directories hold files to serve, not code: Zeitwerk must not load a skill's .rb
+    # scripts, and an edited SKILL.md must trigger a reload (the SDK refuses changed files).
+    # After the app's config/initializers (RorMcp.configure), before the autoloader is set up.
+    initializer "ror_mcp.skills", after: :load_config_initializers do |app|
+      RorMcp.configuration.servers.each_value do |server|
+        next unless server.skills.is_a?(Pathname)
+
+        dir = server.skills.expand_path.to_s
+        Rails.autoloaders.main.ignore(dir)
+        app.config.watchable_dirs[dir] = [] # every extension
+      end
     end
   end
 end
