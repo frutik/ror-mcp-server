@@ -232,10 +232,11 @@ or hazards. Fixed mode is the default for new apps and documented as such.
 | No `$project` → **all** columns, including non-whitelisted ones | reproduce (with a boot warning) | only `fields` + computed |
 | `$sort` with any non-`1` value → descending | reproduce | only `1` / `-1`; anything else raises |
 | `$skip` applied after `$limit` | reproduce | stages applied in order (MongoDB semantics) |
-| `$project: {f: 0}` ignored | reproduce | exclusion projection supported |
+| `$project: {f: 0}` ignored | reproduce | exclusion projection supported (`{_id: 0}` alone too); a `$project` that leaves no fields is refused |
+| `$group` without accumulators: no `GROUP BY`, one row per record | reproduce | one row per group |
 | `$sum: 1` / `$count: 1` → `Count("id")` | `COUNT(*)` (same result whenever `id` exists; fixes non-`id` PKs) | same |
 | `{"$count": {}}` (MongoDB's form) refused | reproduce | `COUNT(*)`, like `$count: 1` |
-| No default/maximum limit | `default_limit: nil` | `default_limit` + `max_limit` enforced; `max_limit` caps rows even without `default_limit`, and a `$group` over `max_limit` groups is refused (ADR 0010) |
+| No default/maximum limit | `default_limit: nil` | `default_limit` + `max_limit` enforced; `max_limit` caps rows even without `default_limit`, `default_limit` applies only when the pipeline has no `$limit` (also one before a `$match`/`$sort`), and a `$group` over `max_limit` groups is refused (ADR 0010) |
 | Empty result → raw `[]` | reproduce | rendered `[]` (one text content) |
 
 The safety envelope (read-only transaction, statement timeout) applies in

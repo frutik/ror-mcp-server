@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Fixed
+
+These change `:fixed` only; `:parity` is unchanged.
+
+- A `$limit` followed by `$match` or `$sort` no longer gets cut down to `default_limit`.
+- `{"$project": {"_id": 0}}` drops `id` and keeps the other fields. A `$project` that leaves no
+  fields is an error. Before, both returned every published field.
+- `$group` without accumulators gives one row per group. Before, it gave one row per record.
+
 ## 0.2.0 — 2026-11-29
 
 ### Added
