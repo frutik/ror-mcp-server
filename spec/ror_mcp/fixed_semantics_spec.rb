@@ -217,6 +217,12 @@ RSpec.describe "fixed semantics" do
       expect(ids([{ "$sort" => { "id" => 1 } }, { "$limit" => 50 }])).to eq([1, 2, 3])
     end
 
+    it "keeps an explicit $limit above default_limit when a later stage filters the window" do
+      RorMcp.configuration.default_limit = 1
+      expect(ids([{ "$sort" => { "id" => 1 } }, { "$limit" => 4 }, { "$match" => { "status" => "paid" } }])).to eq([2, 3])
+      expect(ids([{ "$sort" => { "id" => 1 } }, { "$skip" => 1 }, { "$match" => { "status" => "paid" } }])).to eq([2])
+    end
+
     it "caps a query with no $limit and no default_limit at max_limit" do
       RorMcp.configuration.default_limit = nil
       orders.max_limit 2
@@ -240,6 +246,14 @@ RSpec.describe "fixed semantics" do
       expect(rows([{ "$match" => { "status" => "paid" } }, { "$group" => { "_id" => "$id", "n" => { "$sum" => 1 } } }]).size).to eq(2)
     end
 
+    it "gives one row per group for a $group without accumulators" do
+      expect(rows([{ "$group" => { "_id" => "$status" } }]).sort_by { |r| r["status"] })
+        .to eq([{ "status" => "cancelled" }, { "status" => "paid" }, { "status" => "pending" }].sort_by { |r| r["status"] })
+      expect(rows([{ "$group" => { "_id" => { "s" => "$status" } } }]).size).to eq(3)
+      orders.max_limit 3
+      expect(rows([{ "$group" => { "_id" => "$status" } }]).size).to eq(3)
+    end
+
     it "leaves $group unbounded under :parity, as django-mcp-server does" do
       orders.max_limit 1
       parity = RorMcp::Pipeline::Compiler.new(orders, ShopDb::Order.all, collections: collections, semantics: :parity)
@@ -251,6 +265,19 @@ RSpec.describe "fixed semantics" do
     it "supports exclusion" do
       expect(rows([{ "$match" => { "_id" => 1 } }, { "$project" => { "total" => 0, "customer" => 0 } }]))
         .to eq([{ "id" => 1, "number" => "ORD-1", "status" => "cancelled" }])
+    end
+
+    it "excludes _id on its own" do
+      expect(rows([{ "$match" => { "_id" => 1 } }, { "$project" => { "_id" => 0 } }]))
+        .to eq([{ "number" => "ORD-1", "status" => "cancelled", "total" => BigDecimal("499.9"), "customer_id" => 2 }])
+      expect(rows([{ "$match" => { "_id" => 1 } }, { "$project" => { "_id" => 1, "total" => 0, "customer" => 0 } }]))
+        .to eq([{ "id" => 1, "number" => "ORD-1", "status" => "cancelled" }])
+    end
+
+    it "refuses a $project that leaves no fields" do
+      all = { "_id" => 0, "number" => 0, "status" => 0, "total" => 0, "customer" => 0 }
+      expect { rows([{ "$project" => all }]) }.to raise_error(RorMcp::Pipeline::QueryError, /leaves no fields/)
+      expect { rows([{ "$project" => {} }]) }.to raise_error(RorMcp::Pipeline::QueryError, /leaves no fields/)
     end
 
     it "refuses to mix inclusion and exclusion" do

@@ -38,6 +38,7 @@ module RorMcp
         @skip = nil   # :parity [skip:] applied last
         @offset = 0   # :fixed window, built in order
         @limit = nil
+        @limited = false # :fixed: a $limit was given, so default_limit no longer applies
         @projection = nil
       end
 
@@ -182,6 +183,7 @@ module RorMcp
         value = non_negative(value, "$limit")
         if fixed?
           value = [value, max_limit].min if max_limit
+          @limited = true
           @limit = @limit ? [@limit, value].min : value
         else
           @high = @high ? [@high, value].min : value
@@ -242,10 +244,14 @@ module RorMcp
         end
         raise QueryError, "$project must be an object" unless spec.is_a?(Hash)
 
-        return @projection = exclusion(spec) if fixed? && exclusion?(spec)
+        @projection = fixed? && exclusion?(spec) ? exclusion(spec) : inclusion(spec)
+        # :parity falls back to every column (values() with no fields); :fixed doesn't guess.
+        raise QueryError, "$project leaves no fields: keep at least one" if fixed? && @projection.empty?
+      end
 
-        # Output key → internal field name, as Django passes them to values().
-        @projection = spec.each_with_object({}) do |(output, value), mapping|
+      # Output key → internal field name, as Django passes them to values().
+      def inclusion(spec)
+        spec.each_with_object({}) do |(output, value), mapping|
           if value.is_a?(String) && value.start_with?("$")
             mapping[output.to_s] = @lookups.translate(value.delete_prefix("$"))
           elsif python_truthy?(value)
@@ -254,19 +260,18 @@ module RorMcp
         end
       end
 
-      # :fixed: {"f": 0} excludes; mixing 0 and 1 (other than _id) is an error, as in MongoDB.
+      # :fixed: {"f": 0} excludes, {"_id": 0} alone too; mixing 0 and 1 (other than _id) is an error, as in MongoDB.
       def exclusion?(spec)
-        excluded = spec.reject { |key, value| key.to_s == "_id" || python_truthy?(value) }
-        included = spec.select { |key, value| key.to_s != "_id" && python_truthy?(value) }
-        if excluded.any? && included.any?
+        dropped, kept = spec.partition { |_, value| !python_truthy?(value) }.map { |pairs| pairs.map { |key, _| key.to_s } - ["_id"] }
+        if dropped.any? && kept.any?
           raise QueryError, "$project cannot mix inclusion and exclusion (except for _id): " \
                             "list the fields to keep, or only the fields to drop"
         end
-        excluded.any?
+        kept.empty? && spec.any? { |_, value| !python_truthy?(value) }
       end
 
       def exclusion(spec)
-        dropped = spec.keys.map(&:to_s)
+        dropped = spec.reject { |_, value| python_truthy?(value) }.keys.map { |key| key.to_s == "_id" ? @model.primary_key : key.to_s }
         default_names.reject { |attname, name| dropped.include?(attname) || dropped.include?(name) }
                      .to_h { |attname, _| [attname, attname] }
       end
@@ -311,7 +316,8 @@ module RorMcp
 
       def fixed_window(relation)
         # max_limit caps every query, also when there is no default_limit.
-        limit = [@limit || RorMcp.configuration.default_limit, max_limit].compact.min
+        # A $limit before a materialized stage still counts: default_limit is for pipelines without one.
+        limit = [@limit || (@limited ? nil : RorMcp.configuration.default_limit), max_limit].compact.min
         return nil if limit&.zero?
 
         relation = relation.offset(@offset) if @offset.positive?
@@ -427,8 +433,9 @@ module RorMcp
         selects = resolved.each_with_index.map { |r, i| r.attribute.as("g#{i}") } +
                   aggregates.each_with_index.map { |(_, (node, _)), i| node.as("a#{i}") }
         relation = relation.except(:select, :order).select(*selects)
-        # values(f).annotate() with no accumulators adds no GROUP BY: one row per record.
-        relation = relation.group(*resolved.map(&:attribute)) unless resolved.empty? || aggregates.empty?
+        # :parity: values(f).annotate() with no accumulators adds no GROUP BY, one row per record.
+        # :fixed: one row per group, as in MongoDB.
+        relation = relation.group(*resolved.map(&:attribute)) unless resolved.empty? || (aggregates.empty? && !fixed?)
         # :fixed: $group is last, so its output can't be paged; more than max_limit groups is an error, not a
         # silently shortened answer. One extra row tells.
         relation = relation.limit(max_limit + 1) if fixed? && max_limit
