@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0 — 2026-11-29
+
 ### Added
 
 - `skills:` on a server publishes `SKILL.md` playbooks through the MCP Skills extension
