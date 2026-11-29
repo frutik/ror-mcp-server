@@ -52,15 +52,17 @@ by Omar BENHAMID, and speaks the same tools and query language.
   never interpolated into SQL.
 - **Tools:** Ruby methods with declared parameters. Return values become tool results, and
   exceptions become tool errors.
-- **Skills:** `SKILL.md` playbooks that clients load when a task needs them (MCP Skills
-  extension).
+- **Skills:** `SKILL.md` playbooks that clients load when a task needs them, through the MCP
+  Skills extension. In Claude Code they show up as `/<server>:<skill>` (public beta; see
+  [who has them](#who-has-skills-in-claude-code)).
+- **Confirming writes:** a tool that changes data can ask the user first (`confirm: true`). The
+  client shows a form with the tool's arguments, and the tool runs only if the user accepts.
 - **Several servers in one app,** each with its own collections, tools, instructions and
   authentication.
 - **Authentication** is one block: return a context object or `nil` (401). The context
   reaches collection scopes and tools.
 - **Safe by default:** queries run in a read-only transaction, with a statement timeout and
-  default and maximum row limits. Tools must declare that they write, and can ask the user to
-  confirm before they run.
+  default and maximum row limits. Tools must declare that they write.
 - **Multiple databases and sharding:** `connects_to` per collection, and a routing field
   that lets the client pick the shard.
 - **JSON, CSV or JSONL output,** inline or as an embedded resource.
@@ -743,16 +745,8 @@ Claude Code supports skills from MCP servers as a public beta, from v2.1.331
 1. **Serve them on a stateless server.** Claude Code asks for skills only on MCP 2026-07-28,
    which it uses only with `stateless: true` servers. On a stateful server it falls back to
    2025-11-25 and never sees them.
-2. **Use a Claude Code that loads them:**
-   - Sign in with `/login` on a **Pro, Max or Ultra** plan: skills are on.
-   - **Team or Enterprise:** they are off until an admin turns them on for the organization.
-     Admins can also turn them off for managed devices with the managed setting
-     `disableDirectMcpSkills`.
-   - **API key or Console login:** not available yet.
-   - **Not supported** in `claude -p` (headless), the Agent SDK, GitHub Actions, cloud sessions, with
-     a custom `ANTHROPIC_BASE_URL`, or through Bedrock, Vertex or Foundry.
-   - A supported model is required: Fable, Claude Opus 4.8, Sonnet 5, Haiku 5.5 or later. See
-     [where MCP skills are supported](https://code.claude.com/docs/en/mcp.md#where-mcp-skills-are-supported).
+2. **Use a Claude Code that has them** (see [Who has skills in Claude Code](#who-has-skills-in-claude-code)
+   below).
 3. **Connect the server** over HTTP, as usual:
 
    ```sh
@@ -769,6 +763,21 @@ Claude Code supports skills from MCP servers as a public beta, from v2.1.331
 
 A user can block one server's skills with a `/permissions` deny rule such as
 `Skill(mcp__reports__*)`.
+
+#### Who has skills in Claude Code
+
+| How you use Claude Code | Skills from MCP servers |
+|---|---|
+| `/login` with a **Pro, Max or Ultra** plan | On |
+| `/login` with a **Team or Enterprise** plan | Off until an admin turns them on for the organization |
+| API key or Console login | Not available yet |
+| `claude -p` (headless), Agent SDK, GitHub Actions, cloud sessions | Not supported |
+| Custom `ANTHROPIC_BASE_URL`, or Bedrock, Vertex or Foundry | Not supported |
+
+Also required: Claude Code v2.1.331 or later, and a supported model (Fable, Claude Opus 4.8,
+Sonnet 5, Haiku 5.5 or later). Admins can turn MCP skills off on managed devices with the managed
+setting `disableDirectMcpSkills`. Source:
+[where MCP skills are supported](https://code.claude.com/docs/en/mcp.md#where-mcp-skills-are-supported).
 
 ### Confirming writes
 
