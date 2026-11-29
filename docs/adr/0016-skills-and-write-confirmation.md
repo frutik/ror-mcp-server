@@ -28,6 +28,27 @@ Two needs in this gem match the first two features:
 The endpoint is stateless toward the SDK and answers JSON only, with no SSE (PLAN §1B,
 `RorMcp::Endpoint`). That limits how elicitation can work: see below.
 
+### What a real client does (spike, 2026-11-29)
+
+Claude Code 2.1.332 was pointed at `spec/dummy` through a logging proxy, with a throwaway
+confirming tool on the stateless `analytics` server. Findings:
+
+- **Stateless server:** Claude Code opens with `server/discover` and sends every request on
+  2026-07-28 (the `mcp-protocol-version` header and the `_meta` envelope), with no `initialize`. Each
+  request declares `elicitation: {form: {}, url: {}}`. Our endpoint and the SDK handled it.
+- **Stateful server:** `server/discover` gets 400 "Session required". Claude Code then falls back to
+  `initialize` on 2025-11-25, and confirmation is impossible there.
+- **The round trip works.** Claude Code showed the form, then called the tool again with the same
+  arguments, our `requestState` byte for byte, and the answer in `inputResponses`. All three answers
+  arrived: `accept` (with `content: {}`), `decline`, and `cancel` (the headless `claude -p` cancels
+  on its own). The tool body ran exactly once, and only after accept.
+- **Form shape matters.** A form with no fields (`properties: {}`) could be accepted. A form with
+  one required boolean field and no default could not: Accept could not be submitted.
+- **Closing the form is not always reported.** In one run, dismissing it sent nothing back; in
+  another, it arrived as `decline`. Both are safe, because the tool does not run either way.
+- **The model retries after an error.** When a retry came back as an error, the model called the
+  delete tool again by itself, this time without state.
+
 ## Decision
 
 ### 1. Skills: opt-in, from a directory, per server
@@ -63,10 +84,14 @@ tool :refund_order, writes: true, confirm: true, description: "Refund an order" 
   rules would be a separate decision, and this ADR does not make it.
 - On the first call, `Toolset` returns an `InputRequiredResult` holding one `elicitation/create`
   (form mode) that shows the tool name and its arguments, plus a sealed `request_state`. It does
-  this before the block runs.
+  this before the block runs. The form has **no fields** (`requestedSchema: {type: "object",
+  properties: {}}`): the user's choice of accept or decline is the answer. A field to tick could
+  not be submitted in Claude Code (see Context).
 - On the retry, the SDK unseals the state and checks that it was issued for this tool with these
   exact arguments. `accept` runs the block. `decline` or `cancel` returns a normal (not `isError`)
-  text result, "The user declined `refund_order`.", so the model stops instead of retrying.
+  text result, "The user declined `refund_order`.", so the model stops instead of retrying. The
+  spike showed that a model retries a destructive tool after an error result. If the client never
+  answers (a dismissed form), no retry arrives, and nothing runs.
 - The state is sealed with `MCP::Server::RequestStateSecurity`. Its key is derived from
   `secret_key_base` through `Rails.application.key_generator`, with a 10-minute TTL. That makes it
   valid on every worker and unusable for different arguments, a different tool, or after it expires.

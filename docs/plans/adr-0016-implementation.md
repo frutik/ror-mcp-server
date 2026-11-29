@@ -6,7 +6,7 @@ research.
 
 | Step | What | Release | Size |
 |---|---|---|---|
-| 0 | Spike: does a real client send 2026-07-28 requests with `elicitation.form`? | none | S |
+| 0 | Spike: does a real client send 2026-07-28 requests with `elicitation.form`? **Done: go** | none | S |
 | 1 | Skills | 0.2.x minor | M |
 | 2 | Confirming writes | 0.2.x minor | M–L |
 | 3 | Docs: PLAN, README, CHANGELOG, ADR status | with each PR | S |
@@ -31,6 +31,11 @@ today.
 
 **Result goes into the ADR's Context.** If no client in use speaks the modern wire, step 2 waits;
 step 1 ships regardless. Throw the spike code away.
+
+**Done on 2026-11-29: go.** Claude Code 2.1.332 completed the round trip on a stateless server for
+accept, decline and cancel. The findings are in ADR 0016's Context. Two changes for step 2 follow
+from them: the form has no fields (2.4), and a dismissed form may never send an answer (2.6). The
+MCP Inspector was not tested. The spike code is deleted.
 
 ---
 
@@ -165,15 +170,14 @@ if confirmation_needed?(tool, arguments)   # true, or the proc's answer; a raisi
   return refuse(tool, :too_long) if JSON.generate(arguments).bytesize > 2048
   if server_context.request_state == "ror_mcp.confirm:#{tool.name}"     # sealed by us, verified by the SDK
     answer = server_context.input_response("confirm")
-    return declined(tool) unless answer&.dig(:action) == "accept" && answer.dig(:content, :confirm) == true
+    return declined(tool) unless answer&.dig(:action) == "accept"
     # fall through to invoke
   else
     return InputRequiredResult.new(
       input_requests: { "confirm" => { method: "elicitation/create", params: {
         mode: "form",
         message: "Run #{tool.name} with these arguments?\n```json\n#{JSON.pretty_generate(arguments)}\n```",
-        requestedSchema: { type: "object", properties: { confirm: { type: "boolean", title: "Run #{tool.name}" } },
-                           required: ["confirm"] } } } },
+        requestedSchema: { type: "object", properties: {} } } } },   # no fields: a required checkbox could not be submitted
       request_state: "ror_mcp.confirm:#{tool.name}",
     )
   end
@@ -189,7 +193,6 @@ The rules that matter:
   user's answer stands even if the proc would now return a falsy value.
 - **`decline` and `cancel`** produce a normal result (`error: false`), "The user declined
   `<tool>`.", so the model does not retry.
-- **`accept` with `confirm: false`** counts as a decline.
 - `refuse` returns `isError` with the ADR's messages: the client lacks support, or the arguments
   are too long to show.
 
@@ -214,8 +217,8 @@ Modern requests carry `_meta` with `io.modelcontextprotocol/protocolVersion: "20
 | Case | Expected |
 |---|---|
 | First call, modern, `elicitation.form` declared | `resultType: input_required`, one `confirm` request, sealed `requestState`; the tool body did **not** run |
-| Retry with the state + accept/`confirm: true` | the body runs once; normal result |
-| Retry with the state + decline / cancel / accept with `confirm: false` | "declined" text result, `isError: false`; the body did not run |
+| Retry with the state + accept (`content: {}`, as Claude Code sends it) | the body runs once; normal result |
+| Retry with the state + decline / cancel | "declined" text result, `isError: false`; the body did not run |
 | `inputResponses` accept, **no** `requestState` | asked again; the body did not run |
 | State from a call with different arguments | JSON-RPC error from the SDK; the body did not run |
 | State from another server (different audience) | error; the body did not run |
@@ -229,6 +232,10 @@ Modern requests carry `_meta` with `io.modelcontextprotocol/protocolVersion: "20
 | Instrumentation | each case above emits the expected `confirmation` value |
 
 "The body did not run" is asserted with a counter in the test toolset, not with the response.
+
+A dismissed form may produce no retry at all (seen in the spike). The server sees only the first
+round, so the first row already covers it: nothing runs. Do not add a server-side timeout or a
+pending list, because the server keeps no state between rounds.
 
 If `MCP::Client` in 1.10.0 drives the modern `input_required` loop (check
 `lib/mcp/client.rb`), add one end-to-end example that uses it as the client. It catches wire
@@ -247,7 +254,7 @@ details that hand-written JSON gets wrong.
 
 | Risk | Mitigation |
 |---|---|
-| No client speaks 2026-07-28 with elicitation yet | Step 0 runs before any step 2 code; if the answer is no, step 1 ships alone |
+| No client speaks 2026-07-28 with elicitation yet | Settled by step 0: Claude Code 2.1.332 does. Other clients are unknown and get the "needs a client that supports elicitation" refusal |
 | The skills extension (SEP-2640, beta) changes | The gem only passes a path to the SDK, so a change costs an SDK bump, not an API change for apps |
 | A skill silently breaks in development after an edit | `watchable_dirs` (1.3), checked by hand |
 | A client forges an "accept" | Only a request carrying our sealed state runs the tool (2.4); covered by spec |
