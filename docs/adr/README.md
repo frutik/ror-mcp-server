@@ -24,3 +24,4 @@ gets a new ADR that supersedes the old one, and the old one's status says so.
 | [0013](0013-bound-sessions-and-request-bodies.md) | Bound sessions and request bodies at the endpoint | Accepted |
 | [0014](0014-primary-keys-are-always-addressable.md) | Primary keys are always addressable | Accepted |
 | [0015](0015-security-reports-are-never-published.md) | Security review reports are never published | Accepted |
+| [0016](0016-skills-and-write-confirmation.md) | Serve skills; confirm writes by elicitation; no tasks or uploads yet | Proposed |
